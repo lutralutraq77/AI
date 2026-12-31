@@ -30,6 +30,8 @@ fn nothing_is_open_until_a_person_opens_it() {
         );
     }
     open_to(&place, "~/open", json!("look"));
+    let gone = no(place.agent("tidy", &["read", "~/open/x.txt"]));
+    assert!(gone.contains("There is no"), "{gone}");
     let list = place.agent("tidy", &["list", "~/open"]).unwrap();
     assert_eq!(list["items"][0]["name"], "a.txt");
     assert_eq!(
@@ -137,6 +139,8 @@ fn an_agent_asks_and_the_person_answers() {
         place.agent("tidy", &["asked", id]).unwrap()["state"],
         "done"
     );
+    // What came of it is nobody else's business
+    place.agent("other", &["asked", id]).unwrap_err();
     assert!(
         place
             .refused(json!({ "do": "answer", "id": id, "yes": true }))
@@ -410,4 +414,23 @@ fn a_new_rule_takes_the_place_of_none() {
     let open = &place.ask(json!({ "get": "start" }))["open"];
     assert_eq!(open[0]["may"], "nothing");
     assert_eq!(open.as_array().unwrap().len(), 2);
+}
+
+#[test]
+fn a_very_long_folder_is_cut_for_an_agent() {
+    let place = Place::new();
+    let folder = place.dir("many");
+    open_to(&place, "~/many", json!("look"));
+    let fill = |from: usize, to: usize| {
+        for n in from..to {
+            fs::File::create(folder.join(n.to_string())).unwrap();
+        }
+        let list = place.agent("tidy", &["list", "~/many"]).unwrap();
+        (
+            list["items"].as_array().unwrap().len(),
+            list["more"] == true,
+        )
+    };
+    assert_eq!(fill(0, 5000), (5000, false));
+    assert_eq!(fill(5000, 5002), (5000, true));
 }

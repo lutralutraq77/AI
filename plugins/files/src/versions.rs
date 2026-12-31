@@ -216,4 +216,34 @@ mod tests {
         assert_eq!(to("/a/bc"), None);
         assert_eq!(to("/a"), None);
     }
+
+    #[test]
+    fn versions_of_a_file_that_is_gone_stay_as_long_as_the_trash() {
+        const DAY: u64 = 24 * 3600 * 1000;
+        let store = Store::open(&temp_dir()).unwrap();
+        let versions = Versions::open(&store);
+        let (young, old) = (Path::new("/gone/young"), Path::new("/gone/old"));
+        for (file, days) in [(young, 29), (old, 31)] {
+            versions.keep(file, b"a", 0).unwrap();
+            let mut all = lock(&versions.all);
+            let own = all.get_mut(&to_text(file.as_os_str())).unwrap();
+            own[0].id = (now() - days * DAY).to_string();
+        }
+        versions.tidy();
+        let many = |file: &Path| versions.list(file).as_array().unwrap().len();
+        assert_eq!((many(young), many(old)), (1, 0));
+    }
+
+    #[test]
+    fn only_so_many_files_have_versions() {
+        let store = Store::open(&temp_dir()).unwrap();
+        let versions = Versions::open(&store);
+        for n in 0..=MOST {
+            let file = PathBuf::from(format!("/a/{n}"));
+            versions.keep(&file, b"", 0).unwrap();
+        }
+        let has = |n: usize| versions.list(Path::new(&format!("/a/{n}"))) != json!([]);
+        assert!(!has(0));
+        assert!((1..=MOST).all(has));
+    }
 }

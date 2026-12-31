@@ -258,4 +258,41 @@ mod tests {
         let line = item("b", 1).line(0, BIG + 5);
         assert!(line.windows(8).any(|w| w == (BIG + 5).to_le_bytes()));
     }
+
+    #[test]
+    fn it_says_how_it_was_made() {
+        let one = item("ü.txt", 5);
+        let head = one.head();
+        assert_eq!(&head[..4], b"PK\x03\x04");
+        // Bit 3 and bit 11
+        assert_eq!(head[6..8], [0x08, 0x08]);
+        let end = end(&[one], &[7]);
+        assert_eq!(&end[..4], b"PK\x01\x02");
+        assert_eq!(end[4..6], [45, 3]);
+        assert_eq!(end[8..10], [0x08, 0x08]);
+    }
+
+    #[test]
+    fn every_day_has_its_date() {
+        let mut date = (1980, 1, 1);
+        for day in 3652..3652 + 128 * 366 {
+            let (year, month, of_month) = date;
+            let expected = match year <= 2107 {
+                true => ((year - 1980) << 9 | month << 5 | of_month, 12 << 11),
+                false => (33, 0),
+            };
+            assert_eq!(dos(day * 86400 + 12 * 3600), expected, "{date:?}");
+            let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+            let long = match month {
+                2 => 28 + u16::from(leap),
+                4 | 6 | 9 | 11 => 30,
+                _ => 31,
+            };
+            date = match (of_month == long, month) {
+                (false, _) => (year, month, of_month + 1),
+                (true, 12) => (year + 1, 1, 1),
+                (true, _) => (year, month + 1, 1),
+            };
+        }
+    }
 }
